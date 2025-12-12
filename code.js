@@ -1,102 +1,191 @@
-// Sélection de l'écran et des boutons
-const display = document.getElementById('display'); // Assure-toi que l'input ou div d'écran a id="display"
-const buttons = document.querySelectorAll('button');
+// Variables globales
+let display = document.getElementById('box');
+let history = document.getElementById('last_operation_history');
+let currentValue = '0';
+let previousValue = '';
+let operator = null;
+let lastOperator = null;
+let justPressedEqual = false;
 
-let current = '';       // saisie en cours (string)
-let previous = '';      // précédente valeur (string)
-let operator = null;    // '+', '-', '*', '/'
-let justEvaluated = false;
-
-// Utilitaires
-function toNumber(str) {
-  const n = parseFloat(str);
-  return Number.isFinite(n) ? n : 0;
-}
-
-function calculate(aStr, bStr, op) {
-  const a = toNumber(aStr);
-  const b = toNumber(bStr);
-  switch (op) {
-    case '+': return a + b;
-    case '-': return a - b;
-    case '*': return a * b;
-    case '/': return b === 0 ? 'Erreur' : a / b;
-    default: return b;
-  }
-}
-
+// Mise à jour de l'affichage
 function updateDisplay(value) {
-  display.value !== undefined ? display.value = value : display.textContent = value;
+  currentValue = String(value);
+  display.textContent = currentValue;
 }
 
-function handleDigit(d) {
-  if (justEvaluated) { // nouvelle saisie après un '='
-    current = '';
-    justEvaluated = false;
-  }
-  // Éviter deux points
-  if (d === '.' && current.includes('.')) return;
-  // Éviter 0 initial non décimal
-  if (d !== '.' && current === '0') current = '';
-  current += d;
-  updateDisplay(current);
-}
-
-function handleOperator(op) {
-  if (current === '' && previous !== '') {
-    operator = op; // changer d’opérateur
+// Gestion des nombres et du point décimal
+function button_number(value) {
+  if (value === '=') {
+    button_equal();
     return;
   }
-  if (previous === '') {
-    previous = current || '0';
-  } else if (operator && current !== '') {
-    const res = calculate(previous, current, operator);
-    previous = String(res);
-    updateDisplay(previous);
+  
+  if (['+', '-', '*', '/'].includes(value)) {
+    handleOperator(value);
+    return;
   }
+  
+  if (value === '.') {
+    if (!currentValue.includes('.')) {
+      currentValue += value;
+      updateDisplay(currentValue);
+    }
+    return;
+  }
+  
+  // Chiffres normaux
+  if (justPressedEqual) {
+    currentValue = value;
+    justPressedEqual = false;
+  } else if (currentValue === '0') {
+    currentValue = value;
+  } else {
+    currentValue += value;
+  }
+  updateDisplay(currentValue);
+}
+
+// Gestion des opérateurs
+function handleOperator(op) {
+  if (justPressedEqual) {
+    previousValue = currentValue;
+    justPressedEqual = false;
+  } else if (previousValue !== '' && operator && currentValue !== '') {
+    performCalculation();
+    previousValue = currentValue;
+  } else if (previousValue === '') {
+    previousValue = currentValue;
+  }
+  
   operator = op;
-  current = '';
-  justEvaluated = false;
+  lastOperator = op;
+  currentValue = '0';
 }
 
-function handleEqual() {
-  if (!operator || current === '' || previous === '') return;
-  const res = calculate(previous, current, operator);
-  updateDisplay(res);
-  current = String(res);
-  previous = '';
-  operator = null;
-  justEvaluated = true;
+// Calcul
+function performCalculation() {
+  if (operator === null || previousValue === '' || currentValue === '') {
+    return;
+  }
+  
+  const prev = parseFloat(previousValue);
+  const current = parseFloat(currentValue);
+  let result = 0;
+  
+  switch (operator) {
+    case '+':
+      result = prev + current;
+      break;
+    case '-':
+      result = prev - current;
+      break;
+    case '*':
+      result = prev * current;
+      break;
+    case '/':
+      if (current === 0) {
+        result = 'Erreur';
+      } else {
+        result = prev / current;
+      }
+      break;
+  }
+  
+  updateDisplay(result);
+  return result;
 }
 
-function handleClear() {
-  current = '';
-  previous = '';
+// Bouton égal
+function button_equal() {
+  if (operator === null || previousValue === '' || currentValue === '') {
+    return;
+  }
+  
+  const result = performCalculation();
+  history.textContent = previousValue + ' ' + operator + ' ' + currentValue + ' =';
+  
+  previousValue = '';
   operator = null;
-  justEvaluated = false;
+  justPressedEqual = true;
+}
+
+// Effacer tout (C)
+function button_clear() {
+  currentValue = '0';
+  previousValue = '';
+  operator = null;
+  lastOperator = null;
+  justPressedEqual = false;
+  updateDisplay('0');
+  history.textContent = '';
+}
+
+// Effacer entrée (CE)
+function clear_entry() {
+  currentValue = '0';
   updateDisplay('0');
 }
 
-// Lier les boutons (en se basant sur leur texte)
-buttons.forEach(btn => {
-  const val = btn.textContent.trim();
-  btn.addEventListener('click', () => {
-    if (/^[0-9]$/.test(val) || val === '.') {
-      // **Chiffre/point:** saisir
-      handleDigit(val);
-    } else if (['+', '-', '×', '*', '÷', '/'].includes(val)) {
-      // **Opérateur:** normaliser ×/÷
-      const op = (val === '×') ? '*' : (val === '÷') ? '/' : val;
-      handleOperator(op);
-    } else if (val === '=') {
-      // **Égal:** calculer
-      handleEqual();
-    } else if (val.toUpperCase() === 'C' || val.toUpperCase() === 'AC') {
-      // **Clear:** réinitialiser
-      handleClear();
-    }
-  });
-});
+// Backspace
+function backspace_remove() {
+  if (currentValue.length > 1) {
+    currentValue = currentValue.slice(0, -1);
+  } else {
+    currentValue = '0';
+  }
+  updateDisplay(currentValue);
+}
 
-// Initialiser l’écran
-updateDisplay('0');
+// Plus/Moins
+function plus_minus() {
+  const num = parseFloat(currentValue);
+  currentValue = String(-num);
+  updateDisplay(currentValue);
+}
+
+// Pourcentage
+function calculate_percentage() {
+  const num = parseFloat(currentValue);
+  const percent = num / 100;
+  updateDisplay(percent);
+  currentValue = String(percent);
+}
+
+// Puissance 2
+function power_of() {
+  const num = parseFloat(currentValue);
+  const result = num * num;
+  updateDisplay(result);
+  currentValue = String(result);
+}
+
+// Racine carrée
+function square_root() {
+  const num = parseFloat(currentValue);
+  if (num < 0) {
+    updateDisplay('Erreur');
+    currentValue = 'Erreur';
+  } else {
+    const result = Math.sqrt(num);
+    updateDisplay(result);
+    currentValue = String(result);
+  }
+}
+
+// 1/x (inverse)
+function division_one() {
+  const num = parseFloat(currentValue);
+  if (num === 0) {
+    updateDisplay('Erreur');
+    currentValue = 'Erreur';
+  } else {
+    const result = 1 / num;
+    updateDisplay(result);
+    currentValue = String(result);
+  }
+}
+
+// Initialisation
+window.addEventListener('load', function() {
+  updateDisplay('0');
+});
